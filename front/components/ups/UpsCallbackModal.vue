@@ -8,13 +8,14 @@
     <p class="modal__text" data-modal-text>{{ sent ? 'Учтём ваши пожелания по времени звонка.' : text }}</p>
     <label class="field"><span>Имя</span><input type="text" name="name" autocomplete="name" required v-model="form.name"></label>
     <label class="field"><span>Телефон</span><input type="tel" name="phone" autocomplete="tel" inputmode="tel" placeholder="+7 (___) ___-__-__" required data-phone :value="form.phone" @input="form.phone = maskLandingPhone($event.target.value)"></label>
+    <label class="field"><span>Электронная почта</span><input type="email" name="email" maxlength="254" autocomplete="email" placeholder="name@company.ru" required v-model.trim="form.email" :aria-invalid="error === emailError || undefined" :aria-describedby="error === emailError ? 'modal-error' : undefined"></label>
     <label class="field"><span>Город и регион · по желанию</span><input type="text" name="location" maxlength="200" placeholder="Например: Казань, Татарстан" v-model.trim="form.location"></label>
     <CallbackPreferences v-model="callbackPreferences" />
     <label class="check"><input type="checkbox" name="consent" required v-model="form.consent">
       <span>Согласен на <a href="/personal-data-consent" target="_blank" rel="noopener">обработку персональных данных</a></span></label>
     <label class="check"><input type="checkbox" name="policy" required v-model="form.policy">
       <span>Ознакомлен с <a href="/privacy" target="_blank" rel="noopener">политикой конфиденциальности</a></span></label>
-    <p class="modal__error" data-modal-error role="alert" :hidden="!error">{{ error }}</p>
+    <p class="modal__error" id="modal-error" data-modal-error role="alert" :hidden="!error">{{ error }}</p>
     <button class="btn-pill btn-pill--full" type="button" data-modal-submit :disabled="pending" @click="submit"><span>Отправить</span></button>
   </form>
 </dialog>
@@ -22,17 +23,18 @@
 
 <script setup>
 import { emptyCallbackPreferences, getCallbackPreferences } from '~/lib/browser/callbackPreferences.js'
-import { maskLandingPhone, validLandingPhone, submitLandingLead, landingSubmitError } from '~/utils/landingLead.js'
+import { maskLandingPhone, validLandingPhone, validLandingEmail, submitLandingLead, landingSubmitError } from '~/utils/landingLead.js'
 const props = defineProps({ request: { type: Object, default: null } })
 const emit = defineEmits(['close'])
 const dialog = ref(null)
-const form = reactive({ name: '', phone: '', location: '', consent: false, policy: false })
+const form = reactive({ name: '', phone: '', email: '', location: '', consent: false, policy: false })
 const callbackPreferences = ref(emptyCallbackPreferences())
 const title = ref('Заказать звонок')
 const text = ref('Оставьте номер и выберите удобное время звонка')
 const pending = ref(false)
 const sent = ref(false)
 const error = ref('')
+const emailError = 'Введите корректный адрес электронной почты'
 let lastFocus
 function open(options = {}) {
   if (pending.value || !dialog.value || dialog.value.open) return
@@ -52,10 +54,11 @@ async function submit() {
   error.value = ''
   if (form.name.trim().length < 2 || form.name.trim().length > 80) { error.value = 'Укажите имя от 2 до 80 символов'; return }
   if (!validLandingPhone(form.phone)) { error.value = 'Введите телефон полностью'; return }
+  if (!validLandingEmail(form.email)) { error.value = emailError; return }
   if (!form.consent || !form.policy) { error.value = 'Отметьте обе галочки — без них заявку не отправить'; return }
   pending.value = true
   try {
-    await submitLandingLead({ type: 'service', name: form.name.trim(), contact: form.phone, location: form.location.trim(), callbackPreferences: getCallbackPreferences(form.phone, callbackPreferences.value), service: `ИБП — ${title.value}`, consent: true })
+    await submitLandingLead({ type: 'service', name: form.name.trim(), contact: form.phone, email: form.email, location: form.location.trim(), callbackPreferences: getCallbackPreferences(form.phone, callbackPreferences.value), service: `ИБП — ${title.value}`, consent: true })
     sent.value = true
   } catch (problem) { error.value = landingSubmitError(problem) }
   finally { pending.value = false }

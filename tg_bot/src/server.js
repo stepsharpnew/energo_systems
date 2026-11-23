@@ -4,7 +4,7 @@ const { randomUUID } = require("crypto");
 const express = require("express");
 const cors = require("cors");
 const { normalizeCallbackPreferences } = require("./callback-preferences");
-const { sendLeadEmail } = require("./mailer");
+const { getLeadDirection, sendLeadEmail } = require("./mailer");
 const { normalizeAttribution } = require("./attribution");
 
 const app = express();
@@ -91,6 +91,11 @@ function normalizeText(value) {
 
 function isValidEmail(value) {
   return !value || /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value);
+}
+
+function requiresServiceEmail(sourcePage, service) {
+  return Boolean(getLeadDirection({ sourcePage })) ||
+    /^(?:(?:ДГУ|ИБП) — |Опрос по (?:ДГУ|ИБП)$)/u.test(service);
 }
 
 function isSingleLine(value) {
@@ -286,6 +291,9 @@ async function handleLeadSubmit(req, res) {
       const service = normalizeText(req.body.service);
       if (service.length < 2 || service.length > 200) {
         return res.status(400).json({ ok: false, error: "invalid_service" });
+      }
+      if (!email && requiresServiceEmail(lead.sourcePage, service)) {
+        return res.status(400).json({ ok: false, error: "invalid_email" });
       }
 
       const serviceComment = normalizeText(req.body.comment);

@@ -66,6 +66,7 @@ function assertCampaignEmail(message) {
 
 const check = locator => locator.evaluate(element => element.click())
 const leadLocation = 'Новосибирск, Новосибирская область <тест> & район'
+const leadEmail = 'request+dgu-ups@example.test'
 async function selectCallbackPreferences(form, custom = false) {
   assert.equal(await form.locator('[name=allowNonWorkingDays]').isChecked(), false)
   await form.locator('[name=callbackTimeSlot]').selectOption('12:00–15:00')
@@ -133,8 +134,8 @@ test('landing forms send validated leads and never report an unacknowledged subm
           }
           await enterContact(form, item.names)
           await selectCallbackPreferences(form, Boolean(item.quiz))
-          const hasLocation = /\/services\/(dgu|ups)$/.test(item.path)
-          if (hasLocation) {
+          const isDguOrUps = /\/services\/(dgu|ups)$/.test(item.path)
+          if (isDguOrUps) {
             const location = form.locator('[name=location]')
             assert.equal(await location.isVisible(), true)
             assert.equal(await location.getAttribute('required'), null)
@@ -144,25 +145,43 @@ test('landing forms send validated leads and never report an unacknowledged subm
           if (item.quiz === 'hdd') await form.locator('[name=address]').fill('Тестовый адрес объекта')
           const button = page.locator(item.button)
           const error = item.quiz ? page.locator(item.error) : form.locator(item.error)
+          const email = form.locator('input[name=email]')
+          if (isDguOrUps) {
+            assert.equal(await email.isVisible(), true)
+            assert.equal(await email.getAttribute('type'), 'email')
+            assert.equal(await email.evaluate(input => input.required), true)
+            assert.equal(await email.getAttribute('maxlength'), '254')
+            const emailError = form.getByText(/корректный адрес электронной почты/i)
+            for (const invalidEmail of ['', 'request@example']) {
+              await email.fill(invalidEmail)
+              await button.click()
+              await emailError.waitFor()
+              assert.equal(payloads.length, 0, 'blank or invalid email must block submission')
+            }
+            await email.fill('  ' + leadEmail + '  ')
+          }
           await button.click()
           await error.filter({ hasText: /Не (получилось|удалось)/ }).waitFor()
           assert.equal(payloads.length, 1)
           assert.equal(await page.locator(item.success).isVisible(), false)
           assert.equal(await button.isEnabled(), true)
           assert.equal(await form.locator(`[name=${item.names.name}]`).inputValue(), 'Тестовая заявка')
-          if (hasLocation) assert.equal(await form.locator('[name=location]').inputValue(), leadLocation)
+          if (isDguOrUps) {
+            assert.equal(await form.locator('[name=location]').inputValue(), leadLocation)
+            assert.equal(await email.inputValue(), leadEmail)
+          }
 
           mode = 'unacknowledged'
           // An empty optional location must still reach the submission handler.
-          if (hasLocation) await form.locator('[name=location]').fill('')
+          if (isDguOrUps) await form.locator('[name=location]').fill('')
           await button.click()
           await page.waitForFunction(selector => !document.querySelector(selector).disabled, item.button)
           assert.equal(payloads.length, 2)
           assert.equal(await page.locator(item.success).isVisible(), false)
-          if (hasLocation) assert.equal(payloads.at(-1).location, '')
+          if (isDguOrUps) assert.equal(payloads.at(-1).location, '')
 
           mode = 'success'
-          if (hasLocation) await form.locator('[name=location]').fill(leadLocation)
+          if (isDguOrUps) await form.locator('[name=location]').fill(leadLocation)
           const before = mail.length
           await button.click()
           await page.locator(item.success).waitFor({ state: 'visible' })
@@ -176,7 +195,10 @@ test('landing forms send validated leads and never report an unacknowledged subm
           assert.equal(payload.consent, true)
           assert.equal(payload.consentVersion, '2026-07-13')
           assert.equal(payload.contact, '+7 (999)-000-00-00')
-          if (hasLocation) {
+          if (isDguOrUps) {
+            assert.equal(payload.email, leadEmail)
+            assert.ok(mail.at(-1).text.includes('Email для обратной связи: ' + leadEmail))
+            assert.ok(mail.at(-1).html.includes(leadEmail))
             assert.equal(payload.location, leadLocation)
             assert.ok(mail.at(-1).text.includes('Город и регион: ' + leadLocation))
             assert.ok(mail.at(-1).html.includes('Новосибирск, Новосибирская область &lt;тест&gt; &amp; район'))

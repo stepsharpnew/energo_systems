@@ -15,7 +15,10 @@ export function maskLandingPhone(value) {
 }
 
 export const validLandingPhone = value => /^[78]\d{10}$/.test(String(value || '').replace(/\D/g, ''))
-export const validLandingEmail = value => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(value || '').trim())
+export function validLandingEmail(value) {
+  const email = String(value || '').trim()
+  return email.length <= 254 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)
+}
 
 export async function submitLandingLead(payload) {
   const response = await fetch('/api/lead', {

@@ -101,6 +101,7 @@
             <div class="qfields">
               <label class="field"><span>Имя</span><input id="quiz-name" type="text" name="name" autocomplete="name" v-model="fields.name"></label>
               <label class="field"><span>Телефон</span><input id="quiz-phone" type="tel" name="phone" autocomplete="tel" inputmode="tel" placeholder="+7 (___) ___-__-__" data-phone :value="fields.phone" @input="fields.phone = maskLandingPhone($event.target.value)"></label>
+              <label class="field field--wide"><span>Электронная почта</span><input type="email" name="email" maxlength="254" autocomplete="email" placeholder="name@company.ru" required v-model.trim="fields.email" :aria-invalid="error === emailError || undefined" :aria-describedby="error === emailError ? 'quiz-error' : undefined"></label>
               <label class="field field--wide"><span>Город и регион · по желанию</span><input type="text" name="location" maxlength="200" placeholder="Например: Казань, Татарстан" v-model.trim="fields.location"></label>
     <CallbackPreferences v-model="fields.callbackPreferences" />
             </div>
@@ -134,7 +135,7 @@
             <p class="quiz__done-note">Состав электростанции и стоимость инженер пришлёт после уточнения нагрузки. Заявка отправлена.</p>
           </div>
 
-          <p class="quiz__error" data-quiz-error role="alert" :hidden="!error">{{ error }}</p>
+          <p class="quiz__error" id="quiz-error" data-quiz-error role="alert" :hidden="!error">{{ error }}</p>
 
           <div class="quiz__foot" data-quiz-foot>
             <span class="quiz__step">Шаг: <b data-quiz-n>{{ step + 1 }}</b>/6</span>
@@ -176,9 +177,10 @@
 
 <script setup>
 import { imageAttrs } from '~/utils/responsiveImage.js'
-import { maskLandingPhone, validLandingPhone, submitLandingLead, landingSubmitError } from '~/utils/landingLead.js'
+import { maskLandingPhone, validLandingPhone, validLandingEmail, submitLandingLead, landingSubmitError } from '~/utils/landingLead.js'
 import { emptyCallbackPreferences, getCallbackPreferences } from '~/lib/browser/callbackPreferences.js'
-const fields = reactive({ direction: '', object: '', loads: [], power: '', kw: '', autonomy: '', name: '', phone: '', location: '', channel: '', when: '', consent: false, policy: false, callbackPreferences: emptyCallbackPreferences() })
+const emailError = 'Введите корректный адрес электронной почты'
+const fields = reactive({ direction: '', object: '', loads: [], power: '', kw: '', autonomy: '', name: '', phone: '', email: '', location: '', channel: '', when: '', consent: false, policy: false, callbackPreferences: emptyCallbackPreferences() })
 const step = ref(0), pending = ref(false), sent = ref(false), error = ref(''), form = ref(null), done = ref(null)
 const replies = [
   'Выберите направление: от него зависят схема резервирования, мощность и тип исполнения станции.',
@@ -209,12 +211,13 @@ async function next() {
   const name = fields.name.trim()
   if (name.length < 2 || name.length > 80) error.value = 'Укажите имя от 2 до 80 символов'
   else if (!validLandingPhone(fields.phone)) error.value = 'Введите телефон полностью'
+  else if (!validLandingEmail(fields.email)) error.value = emailError
   else if (!fields.consent || !fields.policy) error.value = 'Отметьте обе галочки — без них заявку не отправить'
   if (error.value) return
   pending.value = true
   try {
     const value = summary.value
-    await submitLandingLead({ type: 'service', name, contact: fields.phone, location: fields.location.trim(), service: 'Опрос по ДГУ', callbackPreferences: getCallbackPreferences(fields.phone, fields.callbackPreferences), consent: true,
+    await submitLandingLead({ type: 'service', name, contact: fields.phone, email: fields.email, location: fields.location.trim(), service: 'Опрос по ДГУ', callbackPreferences: getCallbackPreferences(fields.phone, fields.callbackPreferences), consent: true,
       answers: [
         { label: 'Направление', value: value.direction }, { label: 'Объект', value: value.object }, { label: 'Нагрузки', value: value.loads },
         { label: 'Мощность', value: value.power }, { label: 'Категория надёжности', value: value.autonomy },

@@ -296,4 +296,4 @@ async function verifyEmailConfiguration(direction) {
   }
 }
 
-module.exports = { buildLeadEmail, sendLeadEmail, verifyEmailConfiguration };
+module.exports = { buildLeadEmail, getLeadDirection, sendLeadEmail, verifyEmailConfiguration };

@@ -22,8 +22,8 @@ test('API validates optional locations and includes them in both email formats f
       method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Forwarded-For': `192.0.2.${++visitor}` }, body: JSON.stringify({ ...common, ...body }),
     });
     for (const fields of [
-      { type: 'service', service: 'Опрос по ДГУ' },
-      { type: 'service', service: 'ИБП — Заказать звонок' },
+      { type: 'service', service: 'Опрос по ДГУ', email: 'lead@example.test' },
+      { type: 'service', service: 'ИБП — Заказать звонок', email: 'lead@example.test' },
       { type: 'equipment', product: 'КТП' },
     ]) {
       const label = fields.type === 'service' ? 'Город и регион' : 'Регион / город объекта';

@@ -71,6 +71,7 @@
             <div class="qfields">
               <label class="field"><span>Имя</span><input id="quiz-name" type="text" name="name" autocomplete="name" v-model="form.name"></label>
               <label class="field"><span>Телефон</span><input id="quiz-phone" type="tel" name="phone" autocomplete="tel" inputmode="tel" placeholder="+7 (___) ___-__-__" data-phone :value="form.phone" @input="form.phone = maskLandingPhone($event.target.value)"></label>
+              <label class="field field--wide"><span>Электронная почта</span><input type="email" name="email" maxlength="254" autocomplete="email" placeholder="name@company.ru" required v-model.trim="form.email" :aria-invalid="error === emailError || undefined" :aria-describedby="error === emailError ? 'quiz-error' : undefined"></label>
               <label class="field field--wide"><span>Город и регион · по желанию</span><input type="text" name="location" maxlength="200" placeholder="Например: Казань, Татарстан" v-model.trim="form.location"></label>
     <CallbackPreferences v-model="callbackPreferences" />
             </div>
@@ -103,7 +104,7 @@
             <p class="quiz__done-note">Точный состав и стоимость инженер пришлёт после уточнения нагрузки. Заявка отправлена.</p>
           </div>
 
-          <p class="quiz__error" data-quiz-error role="alert" :hidden="!error">{{ error }}</p>
+          <p class="quiz__error" id="quiz-error" data-quiz-error role="alert" :hidden="!error">{{ error }}</p>
 
           <div class="quiz__foot" data-quiz-foot :hidden="sent">
             <span class="quiz__step">Шаг: <b data-quiz-n>{{ step + 1 }}</b>/5</span>
@@ -146,13 +147,14 @@
 <script setup>
 import { imageAttrs } from '~/utils/responsiveImage.js'
 import { emptyCallbackPreferences, getCallbackPreferences } from '~/lib/browser/callbackPreferences.js'
-import { maskLandingPhone, validLandingPhone, submitLandingLead, landingSubmitError } from '~/utils/landingLead.js'
-const form = reactive({ object: '', loads: [], power: '', kw: '', autonomy: '', name: '', phone: '', location: '', channel: '', when: '', consent: false, policy: false })
+import { maskLandingPhone, validLandingPhone, validLandingEmail, submitLandingLead, landingSubmitError } from '~/utils/landingLead.js'
+const form = reactive({ object: '', loads: [], power: '', kw: '', autonomy: '', name: '', phone: '', email: '', location: '', channel: '', when: '', consent: false, policy: false })
 const callbackPreferences = ref(emptyCallbackPreferences())
 const step = ref(0)
 const pending = ref(false)
 const sent = ref(false)
 const error = ref('')
+const emailError = 'Введите корректный адрес электронной почты'
 const done = ref(null)
 const replies = [
   'Расскажите об объекте: от него зависят мощность ИБП и схема подключения.',
@@ -178,10 +180,11 @@ async function next() {
   if (step.value < 4) { step.value++; return }
   if (form.name.trim().length < 2 || form.name.trim().length > 80) { error.value = 'Укажите имя от 2 до 80 символов'; return }
   if (!validLandingPhone(form.phone)) { error.value = 'Введите телефон полностью'; return }
+  if (!validLandingEmail(form.email)) { error.value = emailError; return }
   if (!form.consent || !form.policy) { error.value = 'Отметьте обе галочки — без них заявку не отправить'; return }
   pending.value = true
   try {
-    await submitLandingLead({ type: 'service', name: form.name.trim(), contact: form.phone, location: form.location.trim(), service: 'Опрос по ИБП', callbackPreferences: getCallbackPreferences(form.phone, callbackPreferences.value), consent: true, answers: [
+    await submitLandingLead({ type: 'service', name: form.name.trim(), contact: form.phone, email: form.email, location: form.location.trim(), service: 'Опрос по ИБП', callbackPreferences: getCallbackPreferences(form.phone, callbackPreferences.value), consent: true, answers: [
       { label: 'Объект', value: summary.value.object }, { label: 'Нагрузки', value: summary.value.loads }, { label: 'Мощность', value: summary.value.power }, { label: 'Автономная работа', value: summary.value.autonomy }, { label: 'Способ связи', value: form.channel || 'не указан' }, { label: 'Срок установки', value: form.when || 'не указан' }
     ] })
     sent.value = true
