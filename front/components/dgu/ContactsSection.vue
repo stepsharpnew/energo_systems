@@ -11,12 +11,10 @@
         <label class="cfield" for="ct-phone"><span class="cfield__label">Телефон</span>
           <input class="cfield__input" id="ct-phone" type="tel" name="ctphone" :aria-invalid="invalid.phone || undefined" autocomplete="tel" inputmode="tel" placeholder="+7 (___) ___-__-__" data-phone :value="fields.phone" @input="fields.phone = maskLandingPhone($event.target.value)">
           <span class="cfield__err">Проверьте номер телефона</span></label>
-        <label class="cfield" for="ct-email"><span class="cfield__label">Электронная почта</span>
-          <input class="cfield__input" id="ct-email" type="email" name="email" maxlength="254" autocomplete="email" placeholder="name@company.ru" required v-model.trim="fields.email" :aria-invalid="invalid.email || undefined" :aria-describedby="invalid.email ? 'ct-email-error' : undefined" @input="invalid.email = false">
-          <span class="cfield__err" id="ct-email-error">Введите корректный адрес электронной почты</span></label>
+        <LeadApplicantFields v-model:email="fields.email" v-model:applicant-type="fields.applicantType" v-model:inn="fields.inn" />
         <label class="cfield" for="ct-location"><span class="cfield__label">Город и регион <i class="cfield__opt">по желанию</i></span>
           <input class="cfield__input" id="ct-location" type="text" name="location" maxlength="200" placeholder="Например: Казань, Татарстан" v-model.trim="fields.location"></label>
-    <CallbackPreferences v-model="fields.callbackPreferences" />
+        <CallbackPreferences v-model="fields.callbackPreferences" />
         <label class="cfield" for="ct-task"><span class="cfield__label">Коротко об объекте <i class="cfield__opt">по желанию</i></span>
           <textarea class="cfield__input cfield__input--area" id="ct-task" name="cttask" rows="3" placeholder="Например: торговый центр, 400 кВт, нужен автозапуск" v-model="fields.task"></textarea></label>
         <div class="cconsents">
@@ -63,10 +61,11 @@
 </template>
 
 <script setup>
-import { maskLandingPhone, validLandingPhone, validLandingEmail, submitLandingLead, landingSubmitError } from '~/utils/landingLead.js'
+import { emptyLeadApplicant, getLeadApplicant, leadApplicantError } from '~/utils/leadApplicant.js'
+import { maskLandingPhone, validLandingPhone, submitLandingLead, landingSubmitError } from '~/utils/landingLead.js'
 import { emptyCallbackPreferences, getCallbackPreferences } from '~/lib/browser/callbackPreferences.js'
-const fields = reactive({ name: '', phone: '', email: '', location: '', task: '', consent: false, privacy: false, callbackPreferences: emptyCallbackPreferences() })
-const invalid = reactive({ name: false, phone: false, email: false, consent: false })
+const fields = reactive({ ...emptyLeadApplicant(), name: '', phone: '', location: '', task: '', consent: false, privacy: false, callbackPreferences: emptyCallbackPreferences() })
+const invalid = reactive({ name: false, phone: false, consent: false })
 const pending = ref(false), sent = ref(false), error = ref('')
 watch(() => fields.phone, () => { invalid.phone = false })
 watch(() => [fields.consent, fields.privacy], () => { invalid.consent = false })
@@ -76,12 +75,13 @@ async function submit() {
   const name = fields.name.trim()
   invalid.name = name.length < 2 || name.length > 80
   invalid.phone = !validLandingPhone(fields.phone)
-  invalid.email = !validLandingEmail(fields.email)
   invalid.consent = !fields.consent || !fields.privacy
   if (Object.values(invalid).some(Boolean)) return
+  error.value = leadApplicantError(fields)
+  if (error.value) return
   pending.value = true
   try {
-    await submitLandingLead({ type: 'service', name, contact: fields.phone, email: fields.email, location: fields.location.trim(), callbackPreferences: getCallbackPreferences(fields.phone, fields.callbackPreferences), service: 'ДГУ — форма в контактах', comment: fields.task.trim(), consent: true })
+    await submitLandingLead({ ...getLeadApplicant(fields), type: 'service', name, contact: fields.phone, location: fields.location.trim(), callbackPreferences: getCallbackPreferences(fields.phone, fields.callbackPreferences), service: 'ДГУ — форма в контактах', comment: fields.task.trim(), consent: true })
     sent.value = true
   } catch (failure) { error.value = landingSubmitError(failure) }
   finally { pending.value = false }

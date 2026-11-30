@@ -52,6 +52,7 @@ test('single choice replaces the previous one; summary and request contain human
   let sent
   const quiz = useGeneratorQuiz(async (url, options) => { sent = { url, ...options }; return { ok: true, requestId: 'test' } })
   completeQuiz(quiz)
+  Object.assign(quiz.contact, { applicantType: 'company', inn: '0123456789', email: 'company@example.com' })
   quiz.moveStep(-1)
   quiz.selectOption('exploring')
   quiz.moveStep(1)
@@ -63,7 +64,10 @@ test('single choice replaces the previous one; summary and request contain human
   assert.equal(sent.body.name, 'Тест')
   assert.equal(sent.body.contact, '+7 (999)-123-45-67')
   assert.equal(sent.body.product, 'Подбор генератора — резервное питание')
-  assert.equal(sent.body.consentVersion, '2026-07-13')
+  assert.equal(sent.body.consentVersion, '2026-11-30')
+  assert.equal(sent.body.applicantType, 'company')
+  assert.equal(sent.body.inn, '0123456789')
+  assert.equal(sent.body.email, 'company@example.com')
   assert.deepEqual(sent.body.answers, [
     { label: 'Что должно работать при отключении света?', value: ['Свет и розетки', 'Котёл отопления и насосы'] },
     { label: 'Какая площадь дома?', value: '100–200 м²' },
@@ -76,7 +80,10 @@ test('invalid contact or missing consent never submits', async () => {
   let calls = 0
   const quiz = useGeneratorQuiz(async () => { calls++; return { ok: true } })
   completeQuiz(quiz)
-  for (const invalid of [{ name: ' А ' }, { name: 'а'.repeat(81) }, { phone: '+7 (999)' }, { consent: false }]) {
+  for (const invalid of [
+    { name: ' А ' }, { name: 'а'.repeat(81) }, { phone: '+7 (999)' }, { consent: false },
+    { email: 'wrong' }, { applicantType: 'company' }, { applicantType: 'entrepreneur', inn: '0123456789' },
+  ]) {
     const valid = { ...quiz.contact }
     Object.assign(quiz.contact, invalid)
     assert.equal(await quiz.submit(), false)
@@ -136,7 +143,7 @@ test('restart clears every answer, personal data and consent', async () => {
   await quiz.submit()
   quiz.reset()
   assert.deepEqual(quiz.answers, { loads: [], area: '', fuel: '', timing: '' })
-  assert.deepEqual(quiz.contact, { name: '', phone: '', callbackPreferences: { slot: '', customTime: '', allowNonWorkingDays: false }, consent: false })
+  assert.deepEqual(quiz.contact, { name: '', phone: '', applicantType: 'individual', email: '', inn: '', callbackPreferences: { slot: '', customTime: '', allowNonWorkingDays: false }, consent: false })
   assert.equal(quiz.submitState.value, 'idle')
   assert.equal(quiz.currentStep.value, 0)
   assert.equal(quiz.progress.value, 20)

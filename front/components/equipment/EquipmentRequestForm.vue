@@ -114,7 +114,7 @@
       <fieldset v-else class="form-section contact-section">
         <legend>{{ isTechnicalQuestionnaire ? 'Контактные данные и объект' : 'Расскажите о задаче' }}</legend>
         <p class="section-description">
-          Поля со звёздочкой обязательны. Заявка уйдёт напрямую в отдел продаж.
+          Укажите телефон или email для связи. Поля со звёздочкой обязательны.
         </p>
 
         <div class="field-grid">
@@ -129,11 +129,12 @@
           </label>
 
           <label class="field">
-            <span>Телефон <em>необязательно</em></span>
+            <span>Телефон <em>или email</em></span>
             <input
               :value="contact.phone"
               name="phone"
               type="tel"
+              :required="!contact.email"
               maxlength="18"
               autocomplete="tel"
               inputmode="tel"
@@ -144,10 +145,7 @@
             >
           </label>
 
-          <label class="field">
-            <span>Email<b aria-hidden="true"> *</b></span>
-            <input v-model.trim="contact.email" name="email" type="email" required maxlength="254" autocomplete="email" spellcheck="false" placeholder="Например, name@company.ru">
-          </label>
+          <LeadApplicantFields v-model:email="contact.email" v-model:applicant-type="contact.applicantType" v-model:inn="contact.inn" />
 
           <CallbackPreferences v-model="contact.callbackPreferences" :phone="contact.phone" />
 
@@ -223,6 +221,7 @@
 
 <script setup>
 import { emptyCallbackPreferences, getCallbackPreferences } from '~/lib/browser/callbackPreferences.js'
+import { LEAD_CONSENT_VERSION, emptyLeadApplicant, getLeadApplicant } from '~/utils/leadApplicant.js'
 import { getLeadAttribution } from '~/utils/attribution'
 import { handlePhoneInput, handlePhoneKeydown } from '~/utils/phoneFormatter'
 
@@ -237,7 +236,6 @@ const props = defineProps({
   },
 })
 
-const consentVersion = '2026-07-13'
 const currentStep = ref(0)
 const requestForm = ref(null)
 const technicalStep = ref(null)
@@ -250,7 +248,7 @@ const contact = reactive({
   organization: '',
   phone: '',
   callbackPreferences: emptyCallbackPreferences(),
-  email: '',
+  ...emptyLeadApplicant(),
   location: '',
   comment: '',
   consent: false,
@@ -340,12 +338,12 @@ const submitRequest = async () => {
         organization: contact.organization,
         contact: contact.phone,
         callbackPreferences: getCallbackPreferences(contact.phone, contact.callbackPreferences),
-        email: contact.email,
+        ...getLeadApplicant(contact),
         location: contact.location,
         comment: contact.comment || undefined,
         answers: buildAnswers(),
         consent: contact.consent,
-        consentVersion,
+        consentVersion: LEAD_CONSENT_VERSION,
       },
     })
 
@@ -368,7 +366,7 @@ const resetForm = () => {
     organization: '',
     phone: '',
     callbackPreferences: emptyCallbackPreferences(),
-    email: '',
+    ...emptyLeadApplicant(),
     location: '',
     comment: '',
     consent: false,

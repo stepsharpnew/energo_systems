@@ -47,18 +47,7 @@
 
             <CallbackPreferences v-model="formData.callbackPreferences" dark />
 
-            <div class="form-group">
-              <label for="email">Email для обратной связи</label>
-              <input
-                id="email"
-                name="email"
-                v-model.trim="formData.email"
-                type="email"
-                autocomplete="email"
-                placeholder="name@example.com"
-                class="form-input"
-              />
-            </div>
+            <LeadApplicantFields v-model:email="formData.email" v-model:applicant-type="formData.applicantType" v-model:inn="formData.inn" dark />
 
             <div class="form-group">
               <label for="service">Выберите услугу *</label>
@@ -107,6 +96,7 @@
 import { ref, toRef } from "vue";
 import { useModalAccessibility } from "~/composables/useModalAccessibility.js";
 import { emptyCallbackPreferences, getCallbackPreferences } from "~/lib/browser/callbackPreferences.js";
+import { LEAD_CONSENT_VERSION, emptyLeadApplicant, getLeadApplicant } from "~/utils/leadApplicant.js";
 import { getLeadAttribution } from "~/utils/attribution";
 import { handlePhoneKeydown } from "~/utils/phoneFormatter";
 
@@ -138,11 +128,10 @@ export default {
         name: "",
         phone: "",
         callbackPreferences: emptyCallbackPreferences(),
-        email: "",
+        ...emptyLeadApplicant(),
         service: "",
         consent: false,
       },
-      consentVersion: "2026-07-13",
       isSubmitting: false,
     };
   },
@@ -272,10 +261,10 @@ export default {
           name: this.formData.name,
           contact: this.formData.phone,
           callbackPreferences: getCallbackPreferences(this.formData.phone, this.formData.callbackPreferences),
-          email: this.formData.email || undefined,
+          ...getLeadApplicant(this.formData),
           service: selectedService ? selectedService.name : undefined,
           consent: this.formData.consent,
-          consentVersion: this.consentVersion,
+          consentVersion: LEAD_CONSENT_VERSION,
         };
 
         const response = await $fetch("/api/lead", {
@@ -303,7 +292,7 @@ export default {
         name: "",
         phone: "",
         callbackPreferences: emptyCallbackPreferences(),
-        email: "",
+        ...emptyLeadApplicant(),
         service: "",
         consent: false,
       };

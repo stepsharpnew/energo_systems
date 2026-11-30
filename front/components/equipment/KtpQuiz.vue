@@ -28,7 +28,7 @@
         <form v-else ref="quizForm" class="ktp-form" :aria-busy="isSubmitting" novalidate @submit.prevent="handleSubmit">
           <header class="ktp-step-heading">
             <h3 id="ktp-step-title" ref="stepHeading" tabindex="-1">{{ isContactStep ? 'Куда отправить предложение?' : activeStep.title }}</h3>
-            <p>{{ isContactStep ? 'Проверьте параметры и оставьте контакты для связи.' : activeStep.description }}</p>
+            <p>{{ isContactStep ? 'Проверьте параметры и укажите телефон или email для связи.' : activeStep.description }}</p>
           </header>
 
           <div v-if="!isContactStep" :key="currentStep" class="ktp-step-body" aria-labelledby="ktp-step-title">
@@ -64,9 +64,9 @@
             <fieldset class="ktp-contact" :disabled="isSubmitting" aria-label="Контактные данные">
               <div class="ktp-contact-grid">
                 <label class="ktp-input"><span>Имя</span><input ref="nameInput" v-model="contact.name" name="name" type="text" required minlength="2" maxlength="80" autocomplete="name" placeholder="Как к вам обращаться" @input="$event.target.setCustomValidity('')"></label>
-                <label class="ktp-input"><span>Email</span><input ref="emailInput" v-model.trim="contact.email" name="email" type="email" required maxlength="254" autocomplete="email" spellcheck="false" placeholder="name@company.ru" @input="$event.target.setCustomValidity('')"></label>
-                <label class="ktp-input"><span>Телефон <em>необязательно</em></span><input :value="contact.phone" name="phone" type="tel" maxlength="18" autocomplete="tel" inputmode="tel" pattern="\+7 \(\d{3}\)-\d{3}-\d{2}-\d{2}" placeholder="+7 (999)-123-45-67" @input="onPhoneInput" @keydown="handlePhoneKeydown"></label>
+                <label class="ktp-input"><span>Телефон <em>или email</em></span><input :value="contact.phone" :required="!contact.email" name="phone" type="tel" maxlength="18" autocomplete="tel" inputmode="tel" pattern="\+7 \(\d{3}\)-\d{3}-\d{2}-\d{2}" placeholder="+7 (999)-123-45-67" @input="onPhoneInput" @keydown="handlePhoneKeydown"></label>
                 <label class="ktp-input"><span>Город или регион объекта</span><input ref="locationInput" v-model="contact.location" name="location" type="text" required minlength="2" maxlength="180" autocomplete="address-level2" placeholder="Где будет установлена КТП" @input="$event.target.setCustomValidity('')"></label>
+                <LeadApplicantFields v-model:email="contact.email" v-model:applicant-type="contact.applicantType" v-model:inn="contact.inn" />
               </div>
               <CallbackPreferences v-model="contact.callbackPreferences" :phone="contact.phone" class="ktp-callback" />
               <details class="ktp-details ktp-contact-extra">
@@ -110,7 +110,6 @@ const quizForm = ref(null)
 const stepHeading = ref(null)
 const nameInput = ref(null)
 const locationInput = ref(null)
-const emailInput = ref(null)
 const detailsCount = computed(() => (activeStep.value?.details || []).filter((field) => answers[field.key]).length)
 const transformerWord = computed(() => {
   const count = Number(answers.transformerCount)
@@ -137,7 +136,6 @@ async function handleSubmit() {
   if (!isContactStep.value) { changeStep(1); return }
   nameInput.value?.setCustomValidity(contact.name.trim().length < 2 ? 'Введите имя: не менее двух символов.' : '')
   locationInput.value?.setCustomValidity(contact.location.trim().length < 2 ? 'Укажите город или регион объекта.' : '')
-  emailInput.value?.setCustomValidity(/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(contact.email.trim()) ? '' : 'Введите полный email, например name@company.ru.')
   if (!quizForm.value?.reportValidity()) return
   if (await submit()) focusStep()
 }

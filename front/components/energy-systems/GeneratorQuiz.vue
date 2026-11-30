@@ -105,6 +105,7 @@
                           @keydown="handlePhoneKeydown"
                         >
                       </label>
+                      <LeadApplicantFields v-model:email="contact.email" v-model:applicant-type="contact.applicantType" v-model:inn="contact.inn" :dark="embedded" />
                     </div>
                     <CallbackPreferences v-model="contact.callbackPreferences" :dark="embedded" class="quiz-callback" />
                     <label class="quiz-consent">

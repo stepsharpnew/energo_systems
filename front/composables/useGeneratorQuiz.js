@@ -1,10 +1,11 @@
 import { computed, reactive, ref } from 'vue'
 import { emptyCallbackPreferences, getCallbackPreferences } from '../lib/browser/callbackPreferences.js'
 import { getLeadAttribution } from '../utils/attribution.js'
+import { LEAD_CONSENT_VERSION, emptyLeadApplicant, getLeadApplicant, leadApplicantError } from '../utils/leadApplicant.js'
 import { generatorQuizQuestions as questions } from '../assets/data/generatorQuiz.js'
 
 const emptyAnswers = () => Object.fromEntries(questions.map((question) => [question.id, question.multiple ? [] : '']))
-const emptyContact = () => ({ name: '', phone: '', callbackPreferences: emptyCallbackPreferences(), consent: false })
+const emptyContact = () => ({ name: '', phone: '', ...emptyLeadApplicant(), callbackPreferences: emptyCallbackPreferences(), consent: false })
 
 export function useGeneratorQuiz(request) {
   const currentStep = ref(0)
@@ -62,7 +63,7 @@ export function useGeneratorQuiz(request) {
   async function submit() {
     if (isSubmitting.value || submitState.value === 'success' || !isContactStep.value) return false
     if (!questions.every(isAnswered) || contact.name.trim().length < 2 || contact.name.trim().length > 80
-      || !/^\+7 \(\d{3}\)-\d{3}-\d{2}-\d{2}$/.test(contact.phone) || contact.consent !== true) return false
+      || !/^\+7 \(\d{3}\)-\d{3}-\d{2}-\d{2}$/.test(contact.phone) || leadApplicantError(contact) || contact.consent !== true) return false
 
     submitState.value = 'pending'
     errorMessage.value = ''
@@ -77,10 +78,11 @@ export function useGeneratorQuiz(request) {
           product: 'Подбор генератора — резервное питание',
           name: contact.name.trim(),
           contact: contact.phone,
+          ...getLeadApplicant(contact),
           callbackPreferences: getCallbackPreferences(contact.phone, contact.callbackPreferences),
           answers: summary.value,
           consent: true,
-          consentVersion: '2026-07-13',
+          consentVersion: LEAD_CONSENT_VERSION,
         },
       })
       if (response?.ok !== true) throw new Error('Lead was not acknowledged')

@@ -11,12 +11,10 @@
         <label class="cfield" for="ct-phone"><span class="cfield__label">Телефон</span>
           <input class="cfield__input" id="ct-phone" type="tel" name="ctphone" :aria-invalid="invalid.phone || undefined"  autocomplete="tel" inputmode="tel" placeholder="+7 (___) ___-__-__" data-phone :value="form.ctphone" @input="form.ctphone = maskLandingPhone($event.target.value); invalid.phone = false">
           <span class="cfield__err">Проверьте номер телефона</span></label>
-        <label class="cfield" for="ct-email"><span class="cfield__label">Электронная почта</span>
-          <input class="cfield__input" id="ct-email" type="email" name="email" maxlength="254" autocomplete="email" placeholder="name@company.ru" required v-model.trim="form.email" :aria-invalid="invalid.email || undefined" :aria-describedby="invalid.email ? 'ct-email-error' : undefined" @input="invalid.email = false">
-          <span class="cfield__err" id="ct-email-error">Введите корректный адрес электронной почты</span></label>
+        <LeadApplicantFields v-model:email="form.email" v-model:applicant-type="form.applicantType" v-model:inn="form.inn" />
         <label class="cfield" for="ct-location"><span class="cfield__label">Город и регион <i class="cfield__opt">по желанию</i></span>
           <input class="cfield__input" id="ct-location" type="text" name="location" maxlength="200" placeholder="Например: Казань, Татарстан" v-model.trim="form.location"></label>
-    <CallbackPreferences v-model="callbackPreferences" />
+        <CallbackPreferences v-model="callbackPreferences" />
         <label class="cfield" for="ct-task"><span class="cfield__label">Коротко об объекте <i class="cfield__opt">по желанию</i></span>
           <textarea class="cfield__input cfield__input--area" id="ct-task" name="cttask" rows="3" placeholder="Например: дом 450 м² в коттеджном посёлке, нужен резерв для котла, насосов и видеонаблюдения" v-model="form.cttask"></textarea></label>
         <div class="cconsents">
@@ -62,11 +60,12 @@
 </template>
 
 <script setup>
+import { emptyLeadApplicant, getLeadApplicant, leadApplicantError } from '~/utils/leadApplicant.js'
 import { emptyCallbackPreferences, getCallbackPreferences } from '~/lib/browser/callbackPreferences.js'
-import { maskLandingPhone, validLandingPhone, validLandingEmail, submitLandingLead, landingSubmitError } from '~/utils/landingLead.js'
-const form = reactive({ ctname: '', ctphone: '', email: '', location: '', cttask: '', ctconsent: false, ctprivacy: false })
+import { maskLandingPhone, validLandingPhone, submitLandingLead, landingSubmitError } from '~/utils/landingLead.js'
+const form = reactive({ ...emptyLeadApplicant(), ctname: '', ctphone: '', location: '', cttask: '', ctconsent: false, ctprivacy: false })
 const callbackPreferences = ref(emptyCallbackPreferences())
-const invalid = reactive({ name: false, phone: false, email: false, consent: false })
+const invalid = reactive({ name: false, phone: false, consent: false })
 const pending = ref(false)
 const sent = ref(false)
 const error = ref('')
@@ -75,12 +74,13 @@ async function submit() {
   error.value = ''
   invalid.name = form.ctname.trim().length < 2 || form.ctname.trim().length > 80
   invalid.phone = !validLandingPhone(form.ctphone)
-  invalid.email = !validLandingEmail(form.email)
   invalid.consent = !form.ctconsent || !form.ctprivacy
   if (Object.values(invalid).some(Boolean)) return
+  error.value = leadApplicantError(form)
+  if (error.value) return
   pending.value = true
   try {
-    await submitLandingLead({ type: 'service', name: form.ctname.trim(), contact: form.ctphone, email: form.email, location: form.location.trim(), callbackPreferences: getCallbackPreferences(form.ctphone, callbackPreferences.value), service: 'ИБП — форма в контактах', comment: form.cttask.trim(), consent: true })
+    await submitLandingLead({ ...getLeadApplicant(form), type: 'service', name: form.ctname.trim(), contact: form.ctphone, location: form.location.trim(), callbackPreferences: getCallbackPreferences(form.ctphone, callbackPreferences.value), service: 'ИБП — форма в контактах', comment: form.cttask.trim(), consent: true })
     sent.value = true
   } catch (problem) { error.value = landingSubmitError(problem) }
   finally { pending.value = false }

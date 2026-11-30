@@ -1,29 +1,47 @@
 <template>
-  <section id="projects" class="projects-showcase" ref="projectsSection">
+  <section
+    id="projects"
+    ref="projectsSection"
+    class="projects-showcase"
+    :class="{ 'projects-full': full }"
+    aria-labelledby="projects-title"
+  >
     <div class="projects-header">
-      <h2>Выполненные проекты</h2>
-      <p>Сильные кейсы для промышленных, муниципальных и частных заказчиков</p>
+      <template v-if="full">
+        <h1 id="projects-title">Портфолио</h1>
+        <p>Выполненные работы по электроснабжению, инженерным сетям и подключению объектов.</p>
+      </template>
+      <template v-else>
+        <h2 id="projects-title">Выполненные проекты</h2>
+        <NuxtLink class="projects-link" to="/portfolio">Смотреть все проекты <span aria-hidden="true">→</span></NuxtLink>
+      </template>
     </div>
     <div class="projects-grid">
       <article
-        v-for="(project, index) in projects"
+        v-for="project in projects"
         :key="project.id"
-        :class="[
-          'project-card',
-          { 'card-left': index < 2, 'card-right': index >= 2 && index < 4 }
-        ]"
+        :id="full ? project.id : undefined"
+        class="project-card"
+        :class="{ 'project-with-cover': project.image }"
       >
         <img
+          v-if="project.image"
           class="project-cover"
-          v-bind="imageAttrs(project.image, { sizes: '(max-width: 768px) 100vw, 50vw', width: 800 })"
+          v-bind="imageAttrs(project.image, { sizes: '(max-width: 620px) 100vw, (max-width: 1199px) 50vw, 25vw', width: 800 })"
           alt=""
           loading="lazy"
-          decoding="async"
         />
         <div class="project-meta">
           <span class="project-client">{{ project.client }}</span>
-          <h3 class="project-name">{{ project.name }}</h3>
-          <p class="project-address">{{ project.address }}</p>
+          <h2 v-if="full" class="project-name">{{ project.name }}</h2>
+          <h3 v-else class="project-name">
+            <NuxtLink :to="{ path: '/portfolio', hash: `#${project.id}` }">{{ project.name }}</NuxtLink>
+          </h3>
+          <p v-if="full" class="project-description">{{ project.description }}</p>
+          <p class="project-location">
+            {{ project.address }}
+            <span v-if="full && project.period" class="project-period">{{ project.period }}</span>
+          </p>
         </div>
       </article>
     </div>
@@ -34,10 +52,12 @@
 import { revealOnVisible } from '~/utils/revealOnVisible.js'
 import { imageAttrs } from '~/utils/responsiveImage.js'
 import '~/assets/styles/progressive-reveal.css'
-defineProps({ projects: { type: Array, required: true } })
+const props = defineProps({ projects: { type: Array, required: true }, full: Boolean })
 const projectsSection = ref(null)
 let stopReveals
-onMounted(() => { stopReveals = revealOnVisible(projectsSection.value, '.project-card') })
+onMounted(() => {
+  if (!props.full) stopReveals = revealOnVisible(projectsSection.value, '.project-card')
+})
 onBeforeUnmount(() => stopReveals?.())
 </script>
 
@@ -52,33 +72,50 @@ onBeforeUnmount(() => stopReveals?.())
   margin-top: clamp(20px, 4vw, 40px);
 }
 
-.projects-header h2 {
+.projects-header :is(h1, h2) {
   font-size: clamp(30px, 4.5vw, 44px);
-  margin-bottom: 12px;
+  line-height: 1.1;
+  margin: 0 0 12px;
   color: #0f172a;
 }
 
 .projects-header p {
-  color: #61728a;
+  margin: 0;
+  color: #465871;
   font-size: clamp(16px, 2vw, 18px);
+}
+
+.projects-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  color: #a4310e;
+  font-weight: 700;
+  text-underline-offset: 4px;
+}
+
+.projects-link:focus-visible,
+.project-name a:focus-visible {
+  outline: 3px solid #a4310e;
+  outline-offset: 4px;
 }
 
 .projects-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(260px, 100%), 1fr));
+  grid-template-columns: minmax(0, 1fr);
   gap: clamp(18px, 3vw, 28px);
-  max-width: 100%;
 }
 
-@media (min-width: 768px) {
+@media (min-width: 621px) {
   .projects-grid {
-    grid-template-columns: repeat(2, 1fr);
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
 
 @media (min-width: 1200px) {
   .projects-grid {
-    grid-template-columns: repeat(4, 1fr);
+    grid-template-columns: repeat(4, minmax(0, 1fr));
   }
 }
 
@@ -89,13 +126,6 @@ onBeforeUnmount(() => stopReveals?.())
   overflow: hidden;
   display: flex;
   flex-direction: column;
-  transition: box-shadow 0.3s ease, background 0.3s ease;
-  position: relative;
-}
-
-.project-card:hover {
-  box-shadow: 0 18px 40px rgba(255, 72, 0, 0.25);
-  background: rgba(255, 255, 255, 1);
 }
 
 .project-cover {
@@ -113,70 +143,92 @@ onBeforeUnmount(() => stopReveals?.())
   flex-direction: column;
   gap: clamp(6px, 1vw, 10px);
   flex: 1;
-  min-height: 0;
+  overflow-wrap: anywhere;
 }
 
 .project-client {
   font-size: clamp(11px, 1.5vw, 13px);
-  font-weight: 600;
+  font-weight: 700;
   text-transform: uppercase;
-  letter-spacing: 0.08em;
-  color: #c94218;
+  letter-spacing: 0.04em;
+  color: #a4310e;
   line-height: 1.4;
-  display: -webkit-box;
-  -webkit-line-clamp: 2;
-  -webkit-box-orient: vertical;
-  overflow: hidden;
-  word-break: break-word;
 }
 
 .project-name {
-  font-size: clamp(14px, 2vw, 16px);
+  font-size: 17px;
   margin: 0;
   color: #0f172a;
-  font-weight: 600;
-  line-height: 1.4;
-  display: -webkit-box;
-  -webkit-line-clamp: 3;
-  -webkit-box-orient: vertical;
-  overflow: hidden;
-  word-break: break-word;
-  flex: 1;
-  min-height: 0;
+  font-weight: 700;
+  line-height: 1.35;
 }
 
-.project-address {
+.project-name a {
+  color: inherit;
+  text-decoration-color: #a4310e;
+  text-underline-offset: 3px;
+}
+
+.project-description,
+.project-location {
   margin: 0;
-  color: #64748b;
-  font-size: clamp(13px, 1.8vw, 15px);
+  color: #465871;
+  font-size: 14px;
   line-height: 1.5;
-  display: -webkit-box;
-  -webkit-line-clamp: 2;
-  -webkit-box-orient: vertical;
-  overflow: hidden;
-  word-break: break-word;
 }
 
-
-@media (max-width: 1200px) {
-  /* Анимации теперь работают на мобильных, CSS правила удалены */
+.project-location {
+  margin-top: auto;
 }
 
-@media (max-width: 767px) {
-  .projects-grid {
-    grid-template-columns: 1fr;
-  }
-  
-  .project-meta {
-    padding: 18px 20px 20px;
-  }
-  
-  .project-client {
-    -webkit-line-clamp: 1;
-  }
-  
-  .project-name {
-    -webkit-line-clamp: 2;
+.project-period {
+  display: block;
+  margin-top: 4px;
+}
+
+.projects-full {
+  width: min(100% - clamp(32px, 6vw, 72px), 1280px);
+  margin-inline: auto;
+  padding-block: clamp(36px, 6vw, 80px);
+}
+
+.projects-full .projects-header {
+  margin-top: 0;
+  padding-left: clamp(16px, 3vw, 32px);
+  border-left: 4px solid #c94218;
+  text-align: left;
+}
+
+.projects-full :is(h1, h2) {
+  font-family: Manrope, Arial, sans-serif;
+}
+
+.projects-full h1 {
+  font-size: clamp(36px, 6vw, 68px);
+  font-weight: 800;
+  letter-spacing: -0.035em;
+}
+
+.projects-full .project-card {
+  background: #fff;
+  border: 1px solid #d8e4ed;
+  border-radius: 12px;
+  box-shadow: none;
+  scroll-margin-top: 70px;
+}
+
+.projects-full .project-card:not(.project-with-cover) {
+  border-top: 3px solid #c94218;
+}
+
+.projects-full .project-location {
+  padding-top: 10px;
+  border-top: 1px solid #d8e4ed;
+}
+
+@media (max-width: 992px) {
+  .projects-full .project-card {
+    scroll-margin-top: 12px;
   }
 }
 </style>

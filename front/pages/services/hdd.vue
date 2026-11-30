@@ -213,12 +213,8 @@
                 <input class="field__input" type="tel" name="phone" autocomplete="tel" inputmode="tel" placeholder="+7 (___) ___-__-__">
                 <span class="field__err">Проверьте номер телефона</span>
               </label>
+              <LeadApplicantFields />
               <CallbackPreferences />
-              <label class="field">
-                <span class="field__label">Почта <i class="field__opt">по желанию</i></span>
-                <input class="field__input" type="email" name="email" autocomplete="email" placeholder="пришлём расчёт письмом">
-                <span class="field__err">Проверьте адрес почты</span>
-              </label>
               <label class="field">
                 <span class="field__label">Адрес объекта</span>
                 <input class="field__input" type="text" name="address" autocomplete="street-address" placeholder="Город, улица или километр трассы">
@@ -691,6 +687,7 @@
             <input class="field__input" type="tel" name="ctphone" autocomplete="tel" inputmode="tel" placeholder="+7 (___) ___-__-__">
             <span class="field__err">Проверьте номер телефона</span>
           </label>
+          <LeadApplicantFields />
           <CallbackPreferences />
           <label class="field">
             <span class="field__label">Коротко об объекте <i class="field__opt">по желанию</i></span>
@@ -811,6 +808,7 @@
           <input class="field__input" type="tel" name="cbphone" autocomplete="tel" inputmode="tel" placeholder="+7 (___) ___-__-__">
           <span class="field__err">Проверьте номер телефона</span>
         </label>
+        <LeadApplicantFields />
         <CallbackPreferences />
         <div class="consents">
           <label class="consent">

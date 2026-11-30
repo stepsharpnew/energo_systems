@@ -1,9 +1,10 @@
 import { computed, reactive, ref } from 'vue'
 import { emptyCallbackPreferences, getCallbackPreferences } from '../lib/browser/callbackPreferences.js'
 import { getLeadAttribution } from '../utils/attribution.js'
+import { LEAD_CONSENT_VERSION, emptyLeadApplicant, getLeadApplicant, leadApplicantError } from '../utils/leadApplicant.js'
 import { ktpFields, ktpQuizSteps as steps } from '../assets/data/ktpQuiz.js'
 
-const emptyContact = () => ({ name: '', organization: '', phone: '', callbackPreferences: emptyCallbackPreferences(), email: '', location: '', comment: '', consent: false })
+const emptyContact = () => ({ name: '', organization: '', phone: '', callbackPreferences: emptyCallbackPreferences(), ...emptyLeadApplicant(), location: '', comment: '', consent: false })
 const emptyAnswers = () => Object.fromEntries(ktpFields.map((field) => [field.key, '']))
 const phonePattern = /^\+7 \(\d{3}\)-\d{3}-\d{2}-\d{2}$/
 
@@ -46,7 +47,7 @@ export function useKtpQuiz(request) {
   async function submit() {
     if (isSubmitting.value || submitState.value === 'success' || !isContactStep.value || !ktpFields.every(validField)) return false
     if (contact.name.trim().length < 2 || contact.name.trim().length > 80
-      || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(contact.email.trim()) || contact.email.length > 254
+      || (!contact.email.trim() && !contact.phone) || leadApplicantError(contact)
       || contact.location.trim().length < 2 || contact.location.trim().length > 180
       || (contact.phone && !phonePattern.test(contact.phone))
       || contact.organization.length > 160 || contact.comment.length > 3000 || contact.consent !== true) return false
@@ -61,9 +62,9 @@ export function useKtpQuiz(request) {
           type: 'equipment', product: 'КТП', name: contact.name.trim(),
           organization: contact.organization.trim(), contact: contact.phone,
           callbackPreferences: getCallbackPreferences(contact.phone, contact.callbackPreferences),
-          email: contact.email.trim(), location: contact.location.trim(),
+          ...getLeadApplicant(contact), location: contact.location.trim(),
           comment: contact.comment.trim() || undefined, answers: summary.value,
-          consent: true, consentVersion: '2026-07-13',
+          consent: true, consentVersion: LEAD_CONSENT_VERSION,
         },
       })
       if (response?.ok !== true) throw new Error('Lead was not acknowledged')

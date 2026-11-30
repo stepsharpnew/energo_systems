@@ -3,6 +3,7 @@
 // слушатели окна и таймеры, чтобы ничего не осталось при уходе со страницы.
 import { readCallbackPreferences } from '../../lib/browser/callbackPreferences.js'
 import { getLeadAttribution } from '../../utils/attribution.js'
+import { LEAD_CONSENT_VERSION, getLeadApplicant, leadApplicantError, readLeadApplicant } from '../../utils/leadApplicant.js'
 
 export function initHddPage() {
   var ac = new AbortController();
@@ -183,7 +184,7 @@ export function initHddPage() {
     listen(form, 'submit', function (e) { e.preventDefault(); goNext(); });
     listen(next, 'click', goNext);
     listen(form, 'keydown', function (e) {
-      if (e.key !== 'Enter' || e.target.tagName === 'BUTTON' || e.target.tagName === 'A') return;
+      if (e.key !== 'Enter' || e.target.matches('button, a, select')) return;
       e.preventDefault();
       if (!next.disabled) goNext();
     });
@@ -213,7 +214,6 @@ export function initHddPage() {
     });
     listen(form.elements.name, 'input', function () { this.removeAttribute('aria-invalid'); });
     listen(form.elements.address, 'input', function () { this.removeAttribute('aria-invalid'); });
-    listen(form.elements.email, 'input', function () { this.removeAttribute('aria-invalid'); });
     // оба документа обязательны: согласие на обработку данных и политика
     [form.elements.consent, form.elements.privacy].forEach(function (box) {
       listen(box, 'change', function () {
@@ -228,9 +228,6 @@ export function initHddPage() {
       if (!validPhone(phone.value)) { phone.setAttribute('aria-invalid', 'true'); ok = false; }
       var address = form.elements.address;
       if (address.value.trim().length < 5) { address.setAttribute('aria-invalid', 'true'); ok = false; }
-      // почта необязательная: придираемся, только если её всё-таки ввели
-      var mail = form.elements.email;
-      if (mail.value.trim() && !validMail(mail.value.trim())) { mail.setAttribute('aria-invalid', 'true'); ok = false; }
       if (!form.elements.consent.checked || !form.elements.privacy.checked) {
         form.querySelector('.field__err--consent').classList.add('is-shown');
         ok = false;
@@ -239,7 +236,7 @@ export function initHddPage() {
         var first = form.querySelector('[aria-invalid="true"]');
         if (first) first.focus();
       }
-      return ok;
+      return ok && validateApplicant(form, say);
     }
 
     /* --- сбор ответов --- */
@@ -255,7 +252,7 @@ export function initHddPage() {
         name: f.name.value.trim(),
         phone: f.phone.value,
         callbackPreferences: readCallbackPreferences(form),
-        email: f.email.value.trim(),
+        applicant: readLeadApplicant(form),
         address: f.address.value.trim(),
         channel: form.querySelector('input[name="channel"]:checked').value,
         small: isSmall,
@@ -280,10 +277,8 @@ export function initHddPage() {
 
   // Заявки уходят в общий приёмник сайта: POST /api/lead → письмо на sales@e-systems.su.
   // Приёмник принимает строго свой набор полей, поэтому здесь payload формы
-  // переводится в его формат. Версия согласия должна совпадать с CONSENT_VERSION
-  // в tg_bot/src/server.js — при её смене поправить и тут.
+  // переводится в его формат.
   var LEAD_ENDPOINT = '/api/lead';
-  var CONSENT_VERSION = '2026-07-13';
 
   // приёмник ждёт телефон строго как +7 (999)-000-00-00, у нас на странице пробел
   function apiPhone(value) {
@@ -308,13 +303,13 @@ export function initHddPage() {
       type: 'service',
       name: p.name,
       contact: apiPhone(p.phone),
+      ...getLeadApplicant(p.applicant),
       callbackPreferences: p.callbackPreferences,
       // куда смотреть менеджеру: опрос, кнопка расценок, форма в контактах
       service: p.type || 'Опрос по ГНБ',
       consent: true,
-      consentVersion: CONSENT_VERSION
+      consentVersion: LEAD_CONSENT_VERSION
     };
-    if (p.email) body.email = p.email;
     if (p.task) body.comment = p.task;
     if (answers.length) body.answers = answers;
     return body;
@@ -360,7 +355,18 @@ export function initHddPage() {
   }
 
   function validPhone(v) { return v.replace(/\D/g, '').length === 11; }
-  function validMail(v) { return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v); }
+  function validateApplicant(form, showError) {
+    var error = leadApplicantError(readLeadApplicant(form));
+    if (!error) return true;
+    showError(error);
+    form.querySelector('.lead-applicant :invalid')?.focus();
+    return false;
+  }
+
+  function showSubmitError(element, message) {
+    element.textContent = message;
+    element.hidden = false;
+  }
 
   /* ============ ОКНО «ЗАКАЗАТЬ ЗВОНОК» ============ */
   var modal = document.querySelector('[data-callback]');
@@ -472,12 +478,14 @@ export function initHddPage() {
         if (first) first.focus();
         return;
       }
+      if (!validateApplicant(form, function (message) { showSubmitError(submitError, message); })) return;
       submitBtn.disabled = true;
       submitLead({
         type: source,
         callbackPreferences: readCallbackPreferences(form, 'cbphone'),
         name: nameInput.value.trim(),
         phone: phoneInput.value,
+        applicant: readLeadApplicant(form),
         page: location.href
       }).then(function () {
         form.hidden = true;
@@ -485,8 +493,7 @@ export function initHddPage() {
         done.focus({ preventScroll: true });
       }).catch(function (error) {
         submitBtn.disabled = false;
-        submitError.textContent = submitErrorMessage(error);
-        submitError.hidden = false;
+        showSubmitError(submitError, submitErrorMessage(error));
       });
     });
   }
@@ -528,24 +535,25 @@ export function initHddPage() {
         if (first) first.focus();
         return;
       }
+      if (!validateApplicant(form, function (message) { showSubmitError(submitError, message); })) return;
       submitBtn.disabled = true;
       submitLead({
         type: 'Форма в контактах',
         callbackPreferences: readCallbackPreferences(form, 'ctphone'),
         name: nameInput.value.trim(),
         phone: phoneInput.value,
+        applicant: readLeadApplicant(form),
         task: task.value.trim(),
         page: location.href
       }).then(function () {
         // поля прячем, подтверждение показываем на их месте
-        [].slice.call(form.querySelectorAll('.field, .callback-preferences, .consents, .contacts__submit, .contacts__note'))
+        [].slice.call(form.querySelectorAll('.field, .lead-applicant, .callback-preferences, .consents, .contacts__submit, .contacts__note'))
           .forEach(function (el) { el.hidden = true; });
         consentErr.classList.remove('is-shown');
         done.hidden = false;
       }).catch(function (error) {
         submitBtn.disabled = false;
-        submitError.textContent = submitErrorMessage(error);
-        submitError.hidden = false;
+        showSubmitError(submitError, submitErrorMessage(error));
       });
     });
   }

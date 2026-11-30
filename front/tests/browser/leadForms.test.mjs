@@ -82,6 +82,23 @@ async function enterContact(form, names) {
   for (const name of names.consent) await check(form.locator(`[name=${name}]`))
 }
 
+async function selectApplicant(form, type) {
+  const email = form.locator('[name=email]')
+  const applicant = form.locator('[name=applicantType]')
+  const inn = form.locator('[name=inn]')
+  assert.equal(await email.isVisible(), true)
+  assert.equal(await email.getAttribute('type'), 'email')
+  assert.equal(await email.getAttribute('maxlength'), '254')
+  assert.equal(await email.getAttribute('required'), null)
+  assert.equal(await applicant.inputValue(), 'individual')
+  assert.equal(await inn.count(), 0)
+  await applicant.selectOption(type)
+  await inn.waitFor()
+  assert.notEqual(await inn.getAttribute('required'), null)
+  assert.equal(await inn.getAttribute('maxlength'), type === 'company' ? '10' : '12')
+  return type === 'company' ? '0123456789' : '012345678901'
+}
+
 const cases = [
   { name: 'ГНБ: форма в контактах', path: '/services/hdd', form: '[data-contact-form]', button: '.contacts__submit', error: '[data-submit-error]', success: '[data-contact-done]', names: { name: 'ctname', phone: 'ctphone', consent: ['ctconsent', 'ctprivacy'] } },
   { name: 'ГНБ: обратный звонок', path: '/services/hdd', opener: '[data-callback-open]', form: '[data-callback-form]', button: '.modal__submit', error: '[data-submit-error]', success: '[data-callback-done]', names: { name: 'cbname', phone: 'cbphone', consent: ['cbconsent', 'cbprivacy'] } },
@@ -146,20 +163,18 @@ test('landing forms send validated leads and never report an unacknowledged subm
           const button = page.locator(item.button)
           const error = item.quiz ? page.locator(item.error) : form.locator(item.error)
           const email = form.locator('input[name=email]')
-          if (isDguOrUps) {
-            assert.equal(await email.isVisible(), true)
-            assert.equal(await email.getAttribute('type'), 'email')
-            assert.equal(await email.evaluate(input => input.required), true)
-            assert.equal(await email.getAttribute('maxlength'), '254')
-            const emailError = form.getByText(/корректный адрес электронной почты/i)
-            for (const invalidEmail of ['', 'request@example']) {
-              await email.fill(invalidEmail)
-              await button.click()
-              await emailError.waitFor()
-              assert.equal(payloads.length, 0, 'blank or invalid email must block submission')
-            }
-            await email.fill('  ' + leadEmail + '  ')
-          }
+          const includeEmail = isDguOrUps && !item.quiz
+          const applicantType = item.quiz ? 'entrepreneur' : 'company'
+          const inn = await selectApplicant(form, applicantType)
+          await button.click()
+          await error.filter({ hasText: 'Укажите ИНН' }).waitFor()
+          assert.equal(payloads.length, 0, 'an application with a missing INN must stay in the browser')
+          await form.locator('[name=inn]').fill(inn)
+          await email.fill('request@example')
+          await button.click()
+          await error.filter({ hasText: 'Проверьте адрес электронной почты' }).waitFor()
+          assert.equal(payloads.length, 0, 'a nonempty invalid email must block submission')
+          await email.fill(includeEmail ? '  ' + leadEmail + '  ' : '')
           await button.click()
           await error.filter({ hasText: /Не (получилось|удалось)/ }).waitFor()
           assert.equal(payloads.length, 1)
@@ -168,8 +183,8 @@ test('landing forms send validated leads and never report an unacknowledged subm
           assert.equal(await form.locator(`[name=${item.names.name}]`).inputValue(), 'Тестовая заявка')
           if (isDguOrUps) {
             assert.equal(await form.locator('[name=location]').inputValue(), leadLocation)
-            assert.equal(await email.inputValue(), leadEmail)
           }
+          assert.equal(await email.inputValue(), includeEmail ? leadEmail : '')
 
           mode = 'unacknowledged'
           // An empty optional location must still reach the submission handler.
@@ -193,15 +208,20 @@ test('landing forms send validated leads and never report an unacknowledged subm
           const payload = payloads.at(-1)
           assert.deepEqual(payload.attribution, campaign)
           assert.equal(payload.consent, true)
-          assert.equal(payload.consentVersion, '2026-07-13')
+          assert.equal(payload.consentVersion, '2026-11-30')
           assert.equal(payload.contact, '+7 (999)-000-00-00')
+          assert.equal(payload.applicantType, applicantType)
+          assert.equal(payload.inn, inn)
+          assert.ok(mail.at(-1).text.includes(inn))
           if (isDguOrUps) {
-            assert.equal(payload.email, leadEmail)
-            assert.ok(mail.at(-1).text.includes('Email для обратной связи: ' + leadEmail))
-            assert.ok(mail.at(-1).html.includes(leadEmail))
             assert.equal(payload.location, leadLocation)
             assert.ok(mail.at(-1).text.includes('Город и регион: ' + leadLocation))
             assert.ok(mail.at(-1).html.includes('Новосибирск, Новосибирская область &lt;тест&gt; &amp; район'))
+          }
+          assert.equal(payload.email, includeEmail ? leadEmail : undefined)
+          if (includeEmail) {
+            assert.ok(mail.at(-1).text.includes('Email для обратной связи: ' + leadEmail))
+            assert.ok(mail.at(-1).html.includes(leadEmail))
           }
           assert.deepEqual(payload.callbackPreferences, { time: item.quiz ? 'с 10:00 до 18:00' : '12:00–15:00', allowNonWorkingDays: Boolean(item.quiz) })
           assert.ok(mail.at(-1).text.includes(payload.callbackPreferences.time))
@@ -247,6 +267,7 @@ test('landing forms send validated leads and never report an unacknowledged subm
             await form.locator('select#service').selectOption('hdd')
             await check(form.locator('.consent-check input'))
             await selectCallbackPreferences(form, true)
+            await form.locator('[name=inn]').fill(await selectApplicant(form, 'company'))
             const dialog = page.waitForEvent('dialog')
             await form.locator('[type=submit]').click()
             assert.match((await dialog).message(), /ошибка/)
@@ -263,6 +284,7 @@ test('landing forms send validated leads and never report an unacknowledged subm
             await form.locator('[name=location]').fill('Тестовый город')
             await form.locator('[name=comment]').fill('Тестовая задача')
             await check(form.locator('[name=consent]'))
+            await form.locator('[name=inn]').fill(await selectApplicant(form, 'entrepreneur'))
             await form.locator('[type=submit]').click()
             await form.locator('.form-error').waitFor()
             assert.equal(await page.locator('.success-state').isVisible(), false)
@@ -283,7 +305,11 @@ test('landing forms send validated leads and never report an unacknowledged subm
           if (kind === 'service') {
             assert.ok(mail.at(-1).text.includes('с 10:00 до 18:00'))
             assert.ok(mail.at(-1).text.includes('Разрешены клиентом'))
-          } else assert.doesNotMatch(mail.at(-1).text, /Удобное время звонка/)
+            assert.ok(mail.at(-1).text.includes('0123456789'))
+          } else {
+            assert.ok(mail.at(-1).text.includes('012345678901'))
+            assert.doesNotMatch(mail.at(-1).text, /Удобное время звонка/)
+          }
         } finally {
           await context.close()
         }

@@ -8,7 +8,7 @@
     <p class="modal__text" data-modal-text>{{ sent ? 'Учтём ваши пожелания по времени звонка.' : (request?.text || 'Оставьте номер и выберите удобное время звонка') }}</p>
     <label class="field"><span>Имя</span><input type="text" name="name" autocomplete="name" required v-model="fields.name"></label>
     <label class="field"><span>Телефон</span><input type="tel" name="phone" autocomplete="tel" inputmode="tel" placeholder="+7 (___) ___-__-__" required data-phone :value="fields.phone" @input="fields.phone = maskLandingPhone($event.target.value)"></label>
-    <label class="field"><span>Электронная почта</span><input type="email" name="email" maxlength="254" autocomplete="email" placeholder="name@company.ru" required v-model.trim="fields.email" :aria-invalid="error === emailError || undefined" :aria-describedby="error === emailError ? 'modal-error' : undefined"></label>
+    <LeadApplicantFields v-model:email="fields.email" v-model:applicant-type="fields.applicantType" v-model:inn="fields.inn" :hidden="sent" />
     <label class="field"><span>Город и регион · по желанию</span><input type="text" name="location" maxlength="200" placeholder="Например: Казань, Татарстан" v-model.trim="fields.location"></label>
     <CallbackPreferences v-model="fields.callbackPreferences" />
     <label class="check"><input type="checkbox" name="consent" required v-model="fields.consent">
@@ -22,15 +22,15 @@
 </template>
 
 <script setup>
+import { emptyLeadApplicant, getLeadApplicant, leadApplicantError } from '~/utils/leadApplicant.js'
 import { createDguDialogLock } from '~/utils/dguDialogLock.js'
-import { maskLandingPhone, validLandingPhone, validLandingEmail, submitLandingLead, landingSubmitError } from '~/utils/landingLead.js'
+import { maskLandingPhone, validLandingPhone, submitLandingLead, landingSubmitError } from '~/utils/landingLead.js'
 import { emptyCallbackPreferences, getCallbackPreferences } from '~/lib/browser/callbackPreferences.js'
 const props = defineProps({ request: { type: Object, default: null } })
 const { lock, unlock } = createDguDialogLock()
 const emit = defineEmits(['close'])
 const dialog = ref(null), pending = ref(false), sent = ref(false), error = ref('')
-const emailError = 'Введите корректный адрес электронной почты'
-const fields = reactive({ name: '', phone: '', email: '', location: '', consent: false, policy: false, callbackPreferences: emptyCallbackPreferences() })
+const fields = reactive({ ...emptyLeadApplicant(), name: '', phone: '', location: '', consent: false, policy: false, callbackPreferences: emptyCallbackPreferences() })
 let lastFocus
 const close = () => { dialog.value?.close() }
 const closed = () => { unlock(); lastFocus?.focus?.(); emit('close') }
@@ -55,12 +55,13 @@ async function submit() {
   const name = fields.name.trim()
   if (name.length < 2 || name.length > 80) error.value = 'Укажите имя от 2 до 80 символов'
   else if (!validLandingPhone(fields.phone)) error.value = 'Введите телефон полностью'
-  else if (!validLandingEmail(fields.email)) error.value = emailError
   else if (!fields.consent || !fields.policy) error.value = 'Отметьте обе галочки — без них заявку не отправить'
+  if (error.value) return
+  error.value = leadApplicantError(fields)
   if (error.value) return
   pending.value = true
   try {
-    await submitLandingLead({ type: 'service', name, contact: fields.phone, email: fields.email, location: fields.location.trim(), callbackPreferences: getCallbackPreferences(fields.phone, fields.callbackPreferences), service: 'ДГУ — ' + (props.request?.title || 'Заказать звонок'), consent: true })
+    await submitLandingLead({ ...getLeadApplicant(fields), type: 'service', name, contact: fields.phone, location: fields.location.trim(), callbackPreferences: getCallbackPreferences(fields.phone, fields.callbackPreferences), service: 'ДГУ — ' + (props.request?.title || 'Заказать звонок'), consent: true })
     sent.value = true
   } catch (failure) { error.value = landingSubmitError(failure) }
   finally { pending.value = false }

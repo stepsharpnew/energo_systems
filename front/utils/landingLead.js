@@ -1,4 +1,5 @@
 import { getLeadAttribution } from './attribution.js'
+import { LEAD_CONSENT_VERSION } from './leadApplicant.js'
 
 export function maskLandingPhone(value) {
   let digits = String(value || '').replace(/\D/g, '')
@@ -15,10 +16,6 @@ export function maskLandingPhone(value) {
 }
 
 export const validLandingPhone = value => /^[78]\d{10}$/.test(String(value || '').replace(/\D/g, ''))
-export function validLandingEmail(value) {
-  const email = String(value || '').trim()
-  return email.length <= 254 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)
-}
 
 export async function submitLandingLead(payload) {
   const response = await fetch('/api/lead', {
@@ -28,7 +25,7 @@ export async function submitLandingLead(payload) {
       ...payload,
       attribution: getLeadAttribution(),
       contact: maskLandingPhone(payload.contact).replace(') ', ')-'),
-      consentVersion: '2026-07-13',
+      consentVersion: LEAD_CONSENT_VERSION,
     }),
   })
   if (!response.ok) {

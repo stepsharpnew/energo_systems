@@ -4,12 +4,14 @@ const { randomUUID } = require("crypto");
 const express = require("express");
 const cors = require("cors");
 const { normalizeCallbackPreferences } = require("./callback-preferences");
-const { getLeadDirection, sendLeadEmail } = require("./mailer");
+const { sendLeadEmail } = require("./mailer");
 const { normalizeAttribution } = require("./attribution");
+const { LEAD_APPLICANT_TYPES } = require("./lead-applicant");
 
 const app = express();
 const PORT = process.env.PORT || 3001;
-const CONSENT_VERSION = "2026-07-13";
+const CONSENT_VERSION = "2026-11-30";
+const LEGACY_CONSENT_VERSION = "2026-07-13";
 const RATE_LIMIT_WINDOW_MS = 15 * 60 * 1000;
 const RATE_LIMIT_MAX_REQUESTS = 5;
 const rateLimitStore = new Map();
@@ -63,6 +65,8 @@ const COMMON_LEAD_FIELDS = [
   "callbackPreferences",
   "email",
   "location",
+  "applicantType",
+  "inn",
   "consent",
   "consentVersion",
   "attribution",
@@ -91,11 +95,6 @@ function normalizeText(value) {
 
 function isValidEmail(value) {
   return !value || /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value);
-}
-
-function requiresServiceEmail(sourcePage, service) {
-  return Boolean(getLeadDirection({ sourcePage })) ||
-    /^(?:(?:ДГУ|ИБП) — |Опрос по (?:ДГУ|ИБП)$)/u.test(service);
 }
 
 function isSingleLine(value) {
@@ -209,6 +208,9 @@ async function handleLeadSubmit(req, res) {
     const name = normalizeText(req.body.name);
     const contact = normalizeText(req.body.contact);
     const email = normalizeText(req.body.email);
+    const applicantType = req.body.applicantType;
+    const inn = normalizeText(req.body.inn);
+    const consentVersion = req.body.consentVersion;
 
     if (type !== "service" && type !== "equipment") {
       return res.status(400).json({ ok: false, error: "invalid_type" });
@@ -235,10 +237,25 @@ async function handleLeadSubmit(req, res) {
       return res.status(400).json({ ok: false, error: "invalid_email" });
     }
 
-    if (
-      req.body.consent !== true ||
-      req.body.consentVersion !== CONSENT_VERSION
-    ) {
+    const applicant = LEAD_APPLICANT_TYPES.get(applicantType);
+    if ((consentVersion === CONSENT_VERSION || applicantType !== undefined) && !applicant) {
+      return res.status(400).json({ ok: false, error: "invalid_applicant_type" });
+    }
+
+    if (applicant && type === "equipment" && !contact && !email) {
+      return res.status(400).json({ ok: false, error: "invalid_contact" });
+    }
+
+    const validInn = applicant?.innLength
+      ? inn.length === applicant.innLength && /^\d+$/.test(inn)
+      : !inn;
+    if ((req.body.inn !== undefined && typeof req.body.inn !== "string") || !validInn) {
+      return res.status(400).json({ ok: false, error: "invalid_inn" });
+    }
+
+    const legacyConsent = consentVersion === LEGACY_CONSENT_VERSION &&
+      applicantType === undefined && req.body.inn === undefined;
+    if (req.body.consent !== true || (consentVersion !== CONSENT_VERSION && !legacyConsent)) {
       return res.status(400).json({ ok: false, error: "consent_required" });
     }
 
@@ -270,8 +287,10 @@ async function handleLeadSubmit(req, res) {
       callbackPreferences,
       email,
       location,
+      applicantType,
+      inn,
       consentRecordId,
-      consentVersion: CONSENT_VERSION,
+      consentVersion,
       consentAcceptedAt,
       ipAddress: req.ip,
       userAgent: normalizeText(req.get("user-agent")).slice(0, 500),
@@ -292,10 +311,6 @@ async function handleLeadSubmit(req, res) {
       if (service.length < 2 || service.length > 200) {
         return res.status(400).json({ ok: false, error: "invalid_service" });
       }
-      if (!email && requiresServiceEmail(lead.sourcePage, service)) {
-        return res.status(400).json({ ok: false, error: "invalid_email" });
-      }
-
       const serviceComment = normalizeText(req.body.comment);
       if (serviceComment.length > 5000) {
         return res.status(400).json({ ok: false, error: "invalid_comment" });
@@ -362,7 +377,7 @@ async function handleLeadSubmit(req, res) {
 
     console.info("Заявка принята SMTP-сервером, согласие зафиксировано", {
       consentRecordId,
-      consentVersion: CONSENT_VERSION,
+      consentVersion,
       consentAcceptedAt,
       messageId: delivery.messageId,
       acceptedRecipients: delivery.accepted,

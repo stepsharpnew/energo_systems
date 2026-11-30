@@ -116,7 +116,7 @@ test('each account can be verified without sending mail or returning its passwor
   await assert.rejects(verifyEmailConfiguration('arbitrary-account'), { code: 'SMTP_UNKNOWN_PROFILE' });
 });
 
-test('the API requires an email and selects the sender for both landing pages with or without a Referer', async () => {
+test('the API accepts optional email and selects the sender for both landing pages with or without a Referer', async () => {
   process.env.ALLOWED_ORIGINS = 'https://e-systems.su';
   const server = require('../src/server').app.listen(0, '127.0.0.1');
   await new Promise((resolve, reject) => {
@@ -125,13 +125,14 @@ test('the API requires an email and selects the sender for both landing pages wi
   });
   try {
     let visitor = 0;
-    const submit = (service, referer, email) => {
+    const submit = (service, referer, fields = {}) => {
       const headers = { 'Content-Type': 'application/json', 'X-Forwarded-For': `192.0.2.${++visitor}` };
       if (referer) headers.Referer = referer;
       return fetch(`http://127.0.0.1:${server.address().port}/api/lead`, {
-        method: 'POST', headers, body: JSON.stringify({ ...lead, service, email }),
+        method: 'POST', headers, body: JSON.stringify({ ...lead, service, ...fields }),
       });
     };
+    const applicant = { consentVersion: '2026-11-30', applicantType: 'individual', location: 'Тверь, Тверская область' };
     for (const [direction, service, referer] of [
       ['dgu', 'Проверка формы', 'https://e-systems.su/services/dgu'],
       ['ups', 'Проверка формы', 'https://e-systems.su/services/ups/'],
@@ -143,20 +144,25 @@ test('the API requires an email and selects the sender for both landing pages wi
       ['ups', 'Опрос по ИБП', undefined],
     ]) {
       const before = sent.length;
-      for (const email of [undefined, '  ', 'invalid-email', `${'a'.repeat(250)}@example.test`]) {
-        const response = await submit(service, referer, email);
+      for (const email of ['invalid-email', `${'a'.repeat(250)}@example.test`]) {
+        const response = await submit(service, referer, { ...applicant, email });
         assert.equal(response.status, 400);
         assert.equal((await response.json()).error, 'invalid_email');
       }
       assert.equal(sent.length, before);
 
-      const response = await submit(service, referer, '  lead@example.test  ');
-      assert.equal(response.status, 200);
-      assert.equal((await response.json()).ok, true);
-      assert.equal(sent.at(-1).options.auth.user, `${direction}@example.test`);
-      assert.equal(sent.at(-1).message.to, 'sales@e-systems.su');
-      assert.equal(sent.at(-1).message.cc, 'inbox@e-systems.su, i.lysenko@e-systems.su');
-      assert.ok(sent.at(-1).message.text.includes('Email для обратной связи: lead@example.test'));
+      for (const email of [undefined, '  ', '  lead@example.test  ']) {
+        const response = await submit(service, referer, { ...applicant, email });
+        assert.equal(response.status, 200);
+        assert.equal((await response.json()).ok, true);
+        const { options, message } = sent.at(-1);
+        assert.equal(options.auth.user, `${direction}@example.test`);
+        assert.equal(message.to, 'sales@e-systems.su');
+        assert.equal(message.cc, 'inbox@e-systems.su, i.lysenko@e-systems.su');
+        assert.match(message.text, /Город и регион: Тверь, Тверская область/);
+        if (email?.trim()) assert.match(message.text, /Email для обратной связи: lead@example\.test/);
+        else assert.doesNotMatch(message.text, /Email для обратной связи:/);
+      }
     }
     assert.equal((await submit('Проверка формы')).status, 200);
     assert.equal(sent.at(-1).options.auth.user, 'default@example.test');

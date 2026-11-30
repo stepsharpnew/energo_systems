@@ -1,5 +1,6 @@
 const nodemailer = require("nodemailer");
 const { ATTRIBUTION_KEYS } = require("./attribution");
+const { LEAD_APPLICANT_TYPES } = require("./lead-applicant");
 
 function escapeHtml(text) {
   if (!text) return "";
@@ -104,6 +105,8 @@ function buildLeadEmail(data) {
     contact,
     callbackPreferences,
     email,
+    applicantType,
+    inn,
     service,
     product,
     organization,
@@ -138,9 +141,12 @@ function buildLeadEmail(data) {
     rows.push(["Оборудование", product]);
   }
   rows.push(["Имя", name]);
+  const applicant = LEAD_APPLICANT_TYPES.get(applicantType);
+  if (applicant) rows.push(["Тип заявителя", applicant.label]);
   if (type === "equipment" && organization) {
     rows.push(["Организация", organization]);
   }
+  if (inn) rows.push(["ИНН", inn]);
   if (type === "service" || contact) rows.push(["Телефон", contact]);
   if (location) rows.push([type === "service" ? "Город и регион" : "Регион / город объекта", location]);
   if (contact && callbackPreferences) {

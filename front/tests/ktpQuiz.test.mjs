@@ -49,7 +49,7 @@ test('submission preserves engineering labels, optional values and numeric strin
   assert.equal(sent.url, '/api/lead')
   assert.equal(sent.body.product, 'КТП')
   assert.equal(sent.body.type, 'equipment')
-  assert.equal(sent.body.consentVersion, '2026-07-13')
+  assert.equal(sent.body.consentVersion, '2026-11-30')
   assert.equal(sent.body.name, 'Тест')
   assert.equal(sent.body.location, 'Москва')
   assert.equal(sent.retry, 0)
@@ -62,7 +62,7 @@ test('invalid contacts or modified required answers cannot be sent; phone remain
   let calls = 0
   const quiz = useKtpQuiz(async () => { calls++; return { ok: true } })
   complete(quiz)
-  for (const invalid of [{ name: ' ' }, { name: 'а'.repeat(81) }, { email: 'test@' }, { location: ' ' }, { phone: '+7 (999)' }, { consent: false }]) {
+  for (const invalid of [{ name: ' ' }, { name: 'а'.repeat(81) }, { email: 'test@' }, { email: '' }, { location: ' ' }, { phone: '+7 (999)' }, { consent: false }]) {
     const valid = { ...quiz.contact }
     Object.assign(quiz.contact, invalid)
     assert.equal(await quiz.submit(), false)
@@ -71,6 +71,21 @@ test('invalid contacts or modified required answers cannot be sent; phone remain
   quiz.answers.outgoingLines = '   '
   assert.equal(await quiz.submit(), false)
   assert.equal(calls, 0)
+})
+
+test('an entrepreneur can submit with a telephone number and no email', async () => {
+  let body
+  const quiz = useKtpQuiz(async (url, options) => { body = options.body; return { ok: true } })
+  complete(quiz)
+  Object.assign(quiz.contact, { email: '', phone: '+7 (999)-123-45-67', applicantType: 'entrepreneur' })
+  assert.equal(await quiz.submit(), false)
+  assert.equal(body, undefined)
+  quiz.contact.inn = '012345678901'
+  assert.equal(await quiz.submit(), true)
+  assert.equal(body.contact, '+7 (999)-123-45-67')
+  assert.equal(body.applicantType, 'entrepreneur')
+  assert.equal(body.inn, '012345678901')
+  assert.equal(body.email, undefined)
 })
 
 test('pending request blocks resubmission, navigation and reset; only explicit acknowledgement succeeds', async () => {

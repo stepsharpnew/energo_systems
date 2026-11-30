@@ -23,7 +23,7 @@ test('landing submission requires server acknowledgement and preserves API error
     }
     assert.deepEqual(await submitLandingLead(payload), { ok: true })
     assert.equal(sent.contact, '+7 (999)-000-00-00')
-    assert.equal(sent.consentVersion, '2026-07-13')
+    assert.equal(sent.consentVersion, '2026-11-30')
     assert.deepEqual(sent.answers, payload.answers)
     assert.deepEqual(sent.attribution, {})
     assert.equal(payload.contact, '89990000000')

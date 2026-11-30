@@ -81,6 +81,7 @@ export default defineNuxtConfig({
     ],
     prerender: {
       routes: [
+        '/portfolio',
         '/services',
         '/services/hdd',
         '/services/ups',
